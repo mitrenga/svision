@@ -29,7 +29,7 @@ the way down from a single `index.php` entry point.
   helper screens (volume, controls, key remapping, reset, …).
 - **Models of other machines** as platforms: VGA / MS-DOS, Commodore 64,
   Atari 8-bit, Super Nintendo, a text terminal on a serial line, the XY monitor of the vector arcades and a 3D scene rendered
-  through WebGL2 — plus their sound chips (OPL2, POKEY, SID, discrete arcade
+  through WebGL2 — plus their sound chips (OPL2, POKEY, SID, AY, discrete arcade
   boards) and DOM-free halves that run unchanged under Node.
 
 ## Architecture in a nutshell
@@ -188,7 +188,10 @@ window listener (a game that needs `preventDefault()` on its own keys) and
   **`POKEY`** (the four channels of the Atari chip, with the joined 16-bit
   dividers and the 1.79 MHz clocking of `AUDCTL`); **`SID`** (the MOS 6581
   of the Commodore 64: three voices, ADSR, the filter and the master volume
-  that digitised speech is written to); and the **discrete**
+  that digitised speech is written to); **`AY`** (the AY-3-8910 / YM2149 of
+  the Spectrum 128, the CPC, the MSX and the Atari ST: three tone channels,
+  the noise, the envelope and the measured levels); **`OPL2Chip`** (the
+  `OPL2` behind the chip interface of `ChipStream`); and the **discrete**
   building blocks of the arcade sound boards (`LFSRNoise`, `Clock`,
   `Lowpass`, `Highpass`, `GatedRC`, `SwitchedGainLowpass`, `LadderDAC`,
   `CC555`, `TriangleWave`, `SquareWave`, `FixedSquare`, `SampleHold`, `Ramp`,
@@ -228,7 +231,8 @@ window listener (a game that needs `preventDefault()` on its own keys) and
   AudioContext open that long), and the SID model swallows the step of the
   first volume write after a silence, so the chip's DC neither thumps on nor
   clicks off. POKEY (Boulder Dash) and SID (Impossible Mission, R-Type) run
-  on it.
+  on it. A chip class that stands on another lists its files in order
+  (`chipSource: ['audio/chip/opl2.js', 'audio/chip/opl2Chip.js']`).
 - **`ZXMachineSounds`** (canvas2D / zx) holds the sounds of the
   **machine** rather than of any game: the pulse format of the tape
   (`tapePilotTone`, `tapeRndData`, `tapeData`) and the ROM's key click and

@@ -295,6 +295,26 @@ that the origin of every model can be checked.
   and says what it does not model (the read-only registers, a measured
   filter curve)
 
+### General Instrument AY-3-8910 / YM2149 (`AY`)
+
+- **Used in:** `js/audio/chip/ay.js`
+- **Origin:** the register description of the AY-3-8910 (registers 0-13:
+  tone periods, noise period, mixer, amplitudes, envelope period and shape),
+  the divide-by-8 prescaler, the 17-bit noise register and the ten envelope
+  forms of the datasheet, as summarised in the class header. **One table is
+  taken as numbers**, as a fact about the chip: the output of the 16
+  amplitude levels (`AY.LEVELS`), the measured levels the Spectrum
+  emulators use
+- **Author:** General Instrument (the YM2149 by Yamaha); the level
+  measurement by Matthew Westcott (posted to comp.sys.sinclair, December
+  2001), as the Fuse emulator's sound code cites it
+- **Source:** the AY-3-8910/8912 datasheet; the level table
+  (`0x0000, 0x0385, 0x053D … 0xD921, 0xFFFF`, here divided by 65535) as
+  published in Fuse (GPL), https://fuse-emulator.sourceforge.net/ — taken as
+  numbers about the chip, the code not copied (R-029)
+- **Status:** documentation of the chip; the model is an own implementation
+  (the two I/O ports are not modelled)
+
 ## Hardware references
 
 ### Atari vector generators and math box (`AVG`, `DVG`, `MathBox`)

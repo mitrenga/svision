@@ -54,7 +54,9 @@ function bundleCode(text, name) {
  *
  * Bus options beside the common ones (`muted`, `channelCount`):
  *   chip        the chip class's name ('POKEY')
- *   chipSource  its file under svision/js ('audio/chip/pokey.js')
+ *   chipSource  its file under svision/js ('audio/chip/pokey.js'), or a list of files when the
+ *               chip class stands on another (`['audio/chip/opl2.js', 'audio/chip/opl2Chip.js']`):
+ *               they are concatenated in that order
  *   clock       the chip clock in Hz
  *   rate, lines, latency, maxLead   the ChipStream's timing (50 frames of 312 lines by default)
  *   gain        the level of the chip's full scale (1)
@@ -125,7 +127,7 @@ export class AudioChipHandler extends AbstractAudioHandler {
     if (!this.ctx[key]) {
       this.ctx[key] = (async () => {
         var base = this.app.importPath+'/svision/js/';
-        var sources = [this.options.chipSource || 'audio/chip/pokey.js', 'audio/chip/chipStream.js', 'audio/worker/chipProcessor.js'];
+        var sources = [].concat(this.options.chipSource || 'audio/chip/pokey.js', ['audio/chip/chipStream.js', 'audio/worker/chipProcessor.js']);
         var parts = [];
         for (var i = 0; i < sources.length; i++) {
           var response = await fetch(base+sources[i]+'?ver='+window.srcVersion);

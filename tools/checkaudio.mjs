@@ -31,6 +31,8 @@ import './nodeEnv.mjs';   // must come first: the import headers read window.src
 const { POKEY } = await import('../js/audio/chip/pokey.js');
 const { ChipStream } = await import('../js/audio/chip/chipStream.js');
 const { SID } = await import('../js/audio/chip/sid.js');
+const { AY } = await import('../js/audio/chip/ay.js');
+const { OPL2Chip } = await import('../js/audio/chip/opl2Chip.js');
 const { LFSRNoise, Clock, Lowpass, Highpass, GatedRC, SwitchedGainLowpass, mixerWeights,
   LadderDAC, CC555, TriangleWave, SquareWave, FixedSquare, SampleHold, Ramp, RCDischarge, Filter1, Filter2 } = await import('../js/audio/chip/discrete.js');
 const { EngineInstrument } = await import('../js/audio/instrument/engineInstrument.js');
@@ -734,6 +736,61 @@ function peak(samples) {
   mixer.render(left, right, 6);
   check('mixer: the sample plays at the gains and the channel is free after it', [Array.from(left), Array.from(right), mixer.isPlaying(1)],
     [[0.5, -0.5, 0.25, 0, 0, 0], [0.25, -0.25, 0.125, 0, 0, 0], false]);
+}
+
+// -------------------------------------------------------------------- AY
+{
+  // a tone: f = clock / (16 * period)
+  const chip = new AY(AY.CLOCK_ZX128, 44100);
+  chip.write(0, 0xFC); chip.write(1, 0x00); chip.write(7, 0x3E); chip.write(8, 0x0F);
+  const out = new Float32Array(44100);
+  chip.render(out, 0, out.length);
+  check('ay: period $0FC is 440 Hz', Math.abs(cycles(out)-Math.round(AY.CLOCK_ZX128/(16*0xFC))) <= 1, true);
+  check('ay: one channel at 15 is a third of full scale', peak(out), 0.3333);
+  // the levels are logarithmic, about 3 dB a step
+  chip.write(8, 0x0D);
+  const quieter = new Float32Array(4410);
+  chip.render(quieter, 0, quieter.length);
+  check('ay: level 13 of the measured table', peak(quieter), Math.round(AY.LEVELS[13]/3*10000)/10000);
+  // tone and noise both disabled: a steady level, the way samples are played
+  const dc = new AY(AY.CLOCK_ZX128, 44100);
+  dc.write(7, 0x3F); dc.write(9, 0x0F);
+  const flat = new Float32Array(100);
+  dc.render(flat, 0, flat.length);
+  check('ay: a channel with tone and noise off is a steady level', [Math.round(flat[0]*10000), Math.round(flat[99]*10000)], [3333, 3333]);
+  // the noise: a 17-bit register, 131 071 shifts a period
+  const noise = new AY(AY.CLOCK_ZX128, 44100);
+  let shifts = 0;
+  const first = noise.noiseShift;
+  do {
+    noise.noiseCount = 1; noise.tick(); shifts++;
+  } while (noise.noiseShift !== first && shifts < 200000);
+  check('ay: the noise register repeats after 131 071 shifts', shifts, 131071);
+  // the envelope: sixteen levels a ramp, 16 * period clocks each; shape 0 falls once and stays silent
+  const env = new AY(AY.CLOCK_ZX128, 44100);
+  env.write(7, 0x3F); env.write(8, 0x10); env.write(11, 0x00); env.write(12, 0x01); env.write(13, 0x00);
+  const ramp = new Float32Array(4410);
+  env.render(ramp, 0, ramp.length);
+  let silentAt = ramp.findIndex((v) => v === 0);
+  check('ay: an envelope of period 256 steps every 16*256 clocks, the 16th level is silence', Math.abs(silentAt-Math.round(15*16*256/AY.CLOCK_ZX128*44100)) <= 2, true);
+  check('ay: shape 0 starts at the top and ends silent', [Math.round(ramp[0]*10000), ramp[4409]], [3333, 0]);
+  env.write(13, 0x0E);
+  env.render(ramp, 0, ramp.length);
+  check('ay: shape 14 is a triangle that goes on', [ramp[0] < 0.01, peak(ramp), ramp[4409] > 0], [true, 0.3333, true]);
+  // reset silences
+  chip.reset();
+  chip.render(quieter, 0, quieter.length);
+  check('ay: reset is silence', peak(quieter), 0);
+
+  // the OPL2 behind the chip interface: a keyed note sounds, reset silences it
+  const adlib = new OPL2Chip(0, 44100);
+  adlib.write(0x20, 0x01); adlib.write(0x40, 0x3F); adlib.write(0x23, 0x01); adlib.write(0x43, 0x00);
+  adlib.write(0x63, 0xF0); adlib.write(0x83, 0x0F); adlib.write(0xC0, 0x01);
+  adlib.write(0xA0, 0x44); adlib.write(0xB0, 0x32);       // fnum 580 in block 4: 440 Hz
+  const fm = new Float32Array(44100);
+  adlib.render(fm, 4410, 39690);
+  check('opl2chip: renders from the offset', [peak(fm.subarray(0, 4410)), peak(fm) > 0.05], [0, true]);
+  check('opl2chip: fnum 580 in block 4 is 440 Hz', Math.abs(cycles(fm.subarray(4410))-Math.round(440*0.9)) <= 2, true);
 }
 
 console.log(`checkaudio: ${checks} checks, ${differences} differences`);
