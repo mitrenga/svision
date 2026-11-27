@@ -12,7 +12,7 @@ const { ZXColor } = await import('./zxColor.js?ver='+window.srcVersion);
  * way the C64 and Atari boot models do (`C64BootModel.skipKeys`).
  *
  * The hand-over waits for the application data: while `appData.db` is
- * still on its way ({@link AbstractApp#appDataPending}) the copyright line
+ * still on its way ({@link AbstractApp#bootPending}) the copyright line
  * stays and the menu comes as soon as the data has come or failed — a skip
  * or a slow line never reaches the menu before its data.
  */
@@ -112,7 +112,7 @@ export class ZXResetModel extends AbstractModel {
     if (this.finished) {
       return;
     }
-    if (this.app.appDataPending()) {
+    if (this.app.bootPending()) {
       this.awaitingData = true;
       return;
     }
@@ -134,7 +134,7 @@ export class ZXResetModel extends AbstractModel {
     this.resetEntity.loopEntity(timestamp);
     this.drawModel();
 
-    if (this.awaitingData && !this.app.appDataPending()) {
+    if (this.awaitingData && !this.app.bootPending()) {
       this.handOver();
     }
   } // loopModel

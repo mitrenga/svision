@@ -356,17 +356,46 @@ export class AbstractAudioManager {
         return null;
       }
       return response.arrayBuffer();
-    }).then((bytes) => bytes === null ? null : new Promise((resolve, reject) => {
-      // the callback form: Safari's promise form came late; the promise Chrome returns as well is taken care of
-      var p = this.ctx.decodeAudioData(bytes, resolve, (error) => reject(error || new Error(url+': decoding failed')));
-      if (p && typeof p.catch === 'function') {
-        p.catch(() => {});
+    }).then((bytes) => {
+      if (bytes === null) {
+        done(null);
+      } else {
+        this.decodeSample(bytes, done, url);
       }
-    })).then((buffer) => done(buffer ? PCMSample.fromAudioBuffer(buffer) : null)).catch((error) => {
+    }).catch((error) => {
       console.error(error.message ? error.message : error);
       done(null);
     });
   } // loadSample
+
+  /**
+   * A sound file already in memory, decoded by the browser: for an
+   * application that downloads its files ahead (at boot, where there is no
+   * audio context yet) and decodes one when it is to play. The decoding
+   * takes the bytes away (the ArrayBuffer is detached) — pass a copy
+   * (`bytes.slice(0)`) to keep them.
+   * @param {ArrayBuffer} bytes - The file.
+   * @param {Function} done - `(sample: PCMSample|null) => void` — null when the browser does not decode it.
+   * @param {string} [name] - What to call the file in an error message.
+   * @returns {void}
+   */
+  decodeSample(bytes, done, name) {
+    this.openAudioContext();
+    if (this.ctx == null) {
+      done(null);
+      return;
+    }
+    new Promise((resolve, reject) => {
+      // the callback form: Safari's promise form came late; the promise Chrome returns as well is taken care of
+      var p = this.ctx.decodeAudioData(bytes, resolve, (error) => reject(error || new Error((name || 'sample')+': decoding failed')));
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {});
+      }
+    }).then((buffer) => done(buffer ? PCMSample.fromAudioBuffer(buffer) : null)).catch((error) => {
+      console.error(error.message ? error.message : error);
+      done(null);
+    });
+  } // decodeSample
 
   /**
    * The playback rate of a bus that plays samples (the music slowing down

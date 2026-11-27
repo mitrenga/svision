@@ -239,6 +239,18 @@ export class AbstractApp {
   } // appDataPending
 
   /**
+   * Whether something the application's first model needs is still on its
+   * way: the boot models (ZXResetModel, C64BootModel, DOSBootModel,
+   * Atari8BootModel) hand over only when this is false. The application
+   * data by default; an application that downloads more at start (its
+   * music, its meshes) overrides it and adds its own.
+   * @returns {boolean} True while the boot has to wait.
+   */
+  bootPending() {
+    return this.appDataPending();
+  } // bootPending
+
+  /**
    * Forces an application upgrade: unregisters every service worker and deletes
    * all caches, then reloads the page so every asset is fetched fresh as the
    * new version.
