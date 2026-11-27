@@ -3,6 +3,7 @@ const { OscillatorInstrument } = await import('./instrument/oscillatorInstrument
 const { NoiseInstrument } = await import('./instrument/noiseInstrument.js?ver='+window.srcVersion);
 const { VoiceInstrument } = await import('./instrument/voiceInstrument.js?ver='+window.srcVersion);
 const { EngineInstrument } = await import('./instrument/engineInstrument.js?ver='+window.srcVersion);
+const { SampleInstrument } = await import('./instrument/sampleInstrument.js?ver='+window.srcVersion);
 // begin code
 
 /**
@@ -53,7 +54,7 @@ export class AudioOscillatorHandler extends AbstractAudioHandler {
     this.flangerNodes = null;
     this.score = false;
     this.instruments = {};
-    this.instrumentClasses = {OscillatorInstrument: OscillatorInstrument, NoiseInstrument: NoiseInstrument, VoiceInstrument: VoiceInstrument, EngineInstrument: EngineInstrument};
+    this.instrumentClasses = {OscillatorInstrument: OscillatorInstrument, NoiseInstrument: NoiseInstrument, VoiceInstrument: VoiceInstrument, EngineInstrument: EngineInstrument, SampleInstrument: SampleInstrument};
 
     this.schedulerId = false;
     this.schedulerActive = false;
@@ -693,6 +694,62 @@ export class AudioOscillatorHandler extends AbstractAudioHandler {
       entry.instrument.play(entry.time, entry.pitch, entry.duration, entry.vol);
     }
   } // dispatchPendingNotes
+
+  /**
+   * Renders a whole score into a buffer, faster than real time: the same
+   * instruments and effects as `playSound()` builds, on an
+   * `OfflineAudioContext`, with every note scheduled ahead instead of by the
+   * look-ahead scheduler. For tools that measure what a score sounds like
+   * (and for bouncing a score to a file); nothing of a playing handler is
+   * touched — the render has a handler of its own. The reverb's impulse and
+   * the noise instruments are random, so two renders are not sample-equal.
+   * @param {Object} app - The owning application instance (not used by the render itself; may be null in a tool).
+   * @param {Object} score - The score, as `playSound()` takes it.
+   * @param {Object} [options] - `sampleRate` (44100), `channels` (2), `tail` — seconds rendered after the last bar for the notes and effects to ring out (4), `plays` — how many times through (1).
+   * @returns {Promise<AudioBuffer>} The rendered sound; bar 0 starts at time 0 (minus the score's upbeat).
+   */
+  static renderScore(app, score, options) {
+    const opts = Object.assign({sampleRate: 44100, channels: 2, tail: 4, plays: 1}, options || {});
+    const handler = new AudioOscillatorHandler(app);
+    const tempo = score.tempo || 120;
+    handler.score = score;
+    handler.secondsPerBeat = 60 / tempo;
+    handler.secondsPerBar = handler.secondsPerBeat * (score.beatsPerBar || 4);
+    handler.secondsPerTick = handler.secondsPerBeat / 4;
+    score.tracks.forEach((track) => {
+      if (track.pattern.length > handler.barCount) {
+        handler.barCount = track.pattern.length;
+      }
+    });
+    const upbeat = (score.upbeat || 0) * handler.secondsPerTick;
+    const seconds = Math.max(0.1, opts.plays * handler.barCount * handler.secondsPerBar - upbeat + opts.tail);
+
+    handler.ctx = new OfflineAudioContext(opts.channels, Math.ceil(seconds * opts.sampleRate), opts.sampleRate);
+    handler.volume = ('volume' in score) ? score.volume : 0.2;
+    handler.masterGain = handler.ctx.createGain();
+    handler.masterGain.gain.value = handler.volume;
+    handler.outputGain = handler.ctx.createGain();
+    handler.outputGain.connect(handler.ctx.destination);
+
+    handler.buildOutput(score);
+    handler.buildInstruments(score);
+    handler.connectEchoSends();
+    handler.connectReverbSends();
+    handler.connectFlangerSends();
+
+    let barTime = -upbeat;
+    for (let play = 0; play < opts.plays; play++) {
+      handler.scheduleAutomation(barTime);
+      for (let bar = 0; bar < handler.barCount; bar++) {
+        handler.enqueueBar(bar, barTime);
+        barTime += handler.secondsPerBar;
+      }
+    }
+    // a note of the skipped part of an upbeat bar starts before time 0: left out
+    handler.pendingNotes = handler.pendingNotes.filter((entry) => entry.time >= 0);
+    handler.dispatchPendingNotes(Infinity);
+    return handler.ctx.startRendering();
+  } // renderScore
 
   /**
    * A live control of one of the playing score's instruments — what a game

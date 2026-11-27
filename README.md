@@ -199,6 +199,11 @@ window listener (a game that needs `preventDefault()` on its own keys) and
 - **`EngineInstrument`** is the live instrument of the discrete boards — a
   555 clocking two counters, the rumble of a tank — driven from the game
   with `control('rev', 0|1)`.
+- **`SampleInstrument`** plays a recorded sound as an instrument of a score:
+  every note starts the sample, retuned by the note's pitch when the
+  descriptor gives the sample's own (`baseHz`) and cut with the note when
+  `gate` is set — next to the synthesized instruments, through the same
+  filter, pan and effect sends.
 - Handlers **borrow** the shared context from the manager to build their nodes;
   the manager alone creates and discards the context.
 - **`AudioOscillatorHandler`** plays a score (tempo, volume, instruments,
@@ -206,6 +211,9 @@ window listener (a game that needs `preventDefault()` on its own keys) and
   loops forever, a number is the total play count) and `preroll`, the
   seconds from now to the first bar (0.1 by default; a short one for a sound
   retriggered faster than that, such as a key click or a terminal's bell).
+  `AudioOscillatorHandler.renderScore(app, score, options)` renders a whole
+  score into an `AudioBuffer` on an `OfflineAudioContext`, faster than real
+  time, for tools that measure a score's sound or bounce it to a file.
 - **`AudioSilentHandler`** needs no context: it produces no sound but still
   walks the sound data to fire timed events, so game logic keeps running on
   devices with no audio support or when everything is muted.

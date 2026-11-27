@@ -40,6 +40,9 @@ function unitsPerNote(descriptor) {
   const OSC = 1.0;
   const GAIN = 0.3;
   const BIQUAD = 1.2;
+  if (descriptor.class === 'SampleInstrument') {
+    return OSC + GAIN;
+  }
   if (descriptor.class === 'NoiseInstrument') {
     return OSC + GAIN + (('filterEnv' in descriptor) ? BIQUAD : 0);
   }
@@ -76,6 +79,12 @@ function unitsPerNote(descriptor) {
  */
 function noteLifetime(descriptor, note, durationSec) {
   const env = descriptor.env || {};
+  if (descriptor.class === 'SampleInstrument') {
+    // the sample's own length (retuning aside), or the gated note's
+    const sample = descriptor.sample || {};
+    const whole = sample.samples ? sample.samples.length / sample.sampleRate : (sample.audioBuffer ? sample.audioBuffer.duration : 0);
+    return descriptor.gate ? Math.min(whole, durationSec + (('release' in env) ? env.release : 0.03)) : whole;
+  }
   const attack = ('attack' in env) ? env.attack : 0.01;
   let decay = ('decay' in env) ? env.decay : 0.1;
   const sustain = ('sustain' in env) ? env.sustain : 1.0;
