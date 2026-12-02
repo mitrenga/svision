@@ -248,4 +248,18 @@ export class ZXMachineSounds {
     return {fragments: [Math.ceil(15*sampleRate/44100)], pulses: [0], volume: volume};
   } // keyClick
 
+  /**
+   * The click of a key press in the editor of the ZX Spectrum 128K — lower
+   * than the 48K's. The editor ROM (`$265E`, `$26EC`) calls BEEPER with the
+   * period `HL = $0C80` and `DE` = PIP, which the 128K leaves at zero: one
+   * cycle, the speaker out for a half of it — 4 × ($0C80 + 30.125) T states,
+   * 3.7 ms.
+   * @param {number} sampleRate - The audio context sample rate.
+   * @param {number} volume - Bus volume level.
+   * @returns {Object} svision pulse data.
+   */
+  static keyClick128(sampleRate, volume) {
+    return {fragments: [this.pulse(sampleRate, 12920)], pulses: [0], volume: volume};
+  } // keyClick128
+
 } // ZXMachineSounds
