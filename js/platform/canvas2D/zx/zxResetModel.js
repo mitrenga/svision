@@ -1,5 +1,6 @@
 const { AbstractModel } = await import('../../../abstractModel.js?ver='+window.srcVersion);
 const { ZXResetEntity } = await import('./zxResetEntity.js?ver='+window.srcVersion);
+const { ZX128MenuEntity } = await import('./zx128MenuEntity.js?ver='+window.srcVersion);
 const { TextEntity } = await import('../textEntity.js?ver='+window.srcVersion);
 const { ZXColor } = await import('./zxColor.js?ver='+window.srcVersion);
 // begin code
@@ -15,6 +16,13 @@ const { ZXColor } = await import('./zxColor.js?ver='+window.srcVersion);
  * still on its way ({@link AbstractApp#bootPending}) the copyright line
  * stays and the menu comes as soon as the data has come or failed — a skip
  * or a slow line never reaches the menu before its data.
+ *
+ * The machine is the 48K unless the application says otherwise
+ * ({@link ZXResetModel#machine}, by the constructor's properties or set
+ * before init). The 128K has no red lines: its screen stays black for
+ * 600 ms, then comes the copyright line of 1986 and, a frame later, the
+ * start-up menu built from the top ({@link ZX128MenuEntity} — a picture,
+ * nothing can be selected). Timing is that of the 128K ROM.
  */
 export class ZXResetModel extends AbstractModel {
 
@@ -24,13 +32,20 @@ export class ZXResetModel extends AbstractModel {
   /**
    * Creates the reset model.
    * @param {Object} app - The application instance.
+   * @param {Object} [properties] - `machine`: `'48K'` (the default) or `'128K'`.
    */
-  constructor(app) {
+  constructor(app, properties = {}) {
     super(app);   
     this.id = 'ZXResetModel'
     
+    /** the machine whose reset is shown: '48K' or '128K'; read by init */
+    this.machine = ('machine' in properties) ? properties.machine : '48K';
     this.resetEntity = null;
     this.inputLineEntity = null;
+    /** the start-up menu of the 128K, null on the 48K */
+    this.menuEntity = null;
+    /** when the 128K menu began to build (app.now), false before that */
+    this.menuTimer = false;
     /** the hand-over has happened (by the sequence or by a skip) */
     this.finished = false;
     /** the hand-over is due, waiting for the application data */
@@ -47,9 +62,18 @@ export class ZXResetModel extends AbstractModel {
     this.resetEntity = new ZXResetEntity(this.desktopEntity, 0, 0, 32*8, 24*8);
     this.resetEntity.hide = true;
     this.desktopEntity.addEntity(this.resetEntity);
-    this.inputLineEntity = new TextEntity(this.desktopEntity, this.app.fonts.zxFonts8x8Mono, 0, 23*8, 32*8, 8, '© 1982 Sinclair Research Ltd', ZXColor.black, false, {align: 'left'});
+    var copyright = (this.machine == '128K') ? '© 1986 Sinclair Research Ltd' : '© 1982 Sinclair Research Ltd';
+    this.inputLineEntity = new TextEntity(this.desktopEntity, this.app.fonts.zxFonts8x8Mono, 0, 23*8, 32*8, 8, copyright, ZXColor.black, false, {align: 'left'});
     this.inputLineEntity.hide = true;
     this.desktopEntity.addEntity(this.inputLineEntity);
+    if (this.machine == '128K') {
+      // no red lines on the 128K: the reset entity is the black screen only
+      this.resetEntity.resetTime = 0;
+      this.menuEntity = new ZX128MenuEntity(this.desktopEntity, this.app.fonts.zxFonts8x8Mono);
+      this.menuEntity.rows = 0;
+      this.menuEntity.hide = true;
+      this.desktopEntity.addEntity(this.menuEntity);
+    }
     this.sendEvent(500, {id: 'showReset'});
   } // init
 
@@ -68,14 +92,27 @@ export class ZXResetModel extends AbstractModel {
       case 'showReset':
         this.timer = this.app.now;
         this.resetEntity.hide = false;
-        this.sendEvent(this.resetEntity.resetTime+1000, {id: 'showCopyright'});
+        // the black screen: a second after the 48K's red lines, 600 ms on the 128K
+        this.sendEvent(this.resetEntity.resetTime+((this.machine == '128K') ? 600 : 1000), {id: 'showCopyright'});
         return true;
       case 'showCopyright':
         this.timer = false;
         this.resetEntity.hide = true;
         this.inputLineEntity.hide = false;
         this.drawModel();
-        this.sendEvent(1200, {id: 'setMenuModel'});
+        if (this.machine == '128K') {
+          // the menu starts a frame after the copyright line
+          this.sendEvent(20, {id: 'showMenu'});
+        } else {
+          this.sendEvent(1200, {id: 'setMenuModel'});
+        }
+        return true;
+      case 'showMenu':
+        this.menuTimer = this.app.now;
+        this.menuEntity.hide = false;
+        // 100 ms to build, then it stands for the 48K's 1200 ms and the
+        // 400 ms the 128K's black screen is shorter
+        this.sendEvent(100+1200+400, {id: 'setMenuModel'});
         return true;
       case 'setMenuModel':
         this.handOver();
@@ -132,6 +169,10 @@ export class ZXResetModel extends AbstractModel {
     super.loopModel(timestamp);
 
     this.resetEntity.loopEntity(timestamp);
+    if (this.menuTimer !== false) {
+      // the 128K ROM builds its menu two character rows a frame
+      this.menuEntity.rows = Math.min(ZX128MenuEntity.ROWS, 2+2*Math.floor((timestamp-this.menuTimer)/20));
+    }
     this.drawModel();
 
     if (this.awaitingData && !this.app.bootPending()) {
