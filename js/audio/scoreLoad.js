@@ -82,7 +82,8 @@ function noteLifetime(descriptor, note, durationSec) {
   if (descriptor.class === 'SampleInstrument') {
     // the sample's own length (retuning aside), or the gated note's
     const sample = descriptor.sample || {};
-    const whole = sample.samples ? sample.samples.length / sample.sampleRate : (sample.audioBuffer ? sample.audioBuffer.duration : 0);
+    // (a part of a longer recording is as long as the descriptor says)
+    const whole = (descriptor.length > 0) ? descriptor.length : sample.samples ? sample.samples.length / sample.sampleRate : (sample.audioBuffer ? sample.audioBuffer.duration : 0);
     return descriptor.gate ? Math.min(whole, durationSec + (('release' in env) ? env.release : 0.03)) : whole;
   }
   const attack = ('attack' in env) ? env.attack : 0.01;
