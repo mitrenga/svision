@@ -52,10 +52,14 @@ export class RemapKeysEntity extends AbstractEntity {
     this.rowY = 9;
     this.rowPitch = 12;
     this.validFnKeys = {
-      keyboard: ['NoKey', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Backspace', 'Delete', 'Clear', 'Shift', 'Control', 'Meta', 'Alt'],
+      keyboard: ['NoKey', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'Backspace', 'Delete', 'Clear', 'Shift', 'Control', 'Meta', 'Alt'],
       mouse: ['NoKey', 'Mouse1', 'Mouse2', 'Mouse4', 'Mouse8', 'Mouse16', 'Mouse32', 'Mouse64', 'Mouse128'],
       gamepads: ['NoKey']
     };
+    // Enter is what opens this dialog (the CHANGE button's hot key), and the
+    // models repeat a key that is held: an Enter still down from opening the
+    // dialog is not a key for its first row. It counts once it has been let go
+    this.heldEnter = false;
   } // constructor
 
   /**
@@ -64,6 +68,7 @@ export class RemapKeysEntity extends AbstractEntity {
    */
   init() {
     super.init();
+    this.heldEnter = ('Enter' in this.app.inputEventsManager.keysMap);
     var labelFont = this.labelFont = DialogTheme.font(this.app, this.theme.labelFont);
     var buttonFont = DialogTheme.font(this.app, this.theme.buttonFont);
     var gap = labelFont.charsHeight;
@@ -132,7 +137,17 @@ export class RemapKeysEntity extends AbstractEntity {
         this.close();
         return true;
 
+      case 'keyRelease':
+        if (event.key == 'Enter') {
+          this.heldEnter = false;
+        }
+        break;
+
       case 'changeFlashState':
+        // in case the release went past this dialog
+        if (this.heldEnter && !('Enter' in this.app.inputEventsManager.keysMap)) {
+          this.heldEnter = false;
+        }
         if (this.position < this.options.keys.length) {
           this.sendEvent(1, 0, {id: 'updateEntity', member: this.options.keys[this.position].action, text: this.cursorText()});
         }
@@ -142,6 +157,9 @@ export class RemapKeysEntity extends AbstractEntity {
         event.key = 'NoKey';
       case 'keyPress':
         if (this.position >= this.options.keys.length) {
+          break;
+        }
+        if (event.key == 'Enter' && this.heldEnter) {
           break;
         }
 
