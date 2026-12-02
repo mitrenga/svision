@@ -142,6 +142,10 @@ function installBackGuard(app, leaveConfirm) {
  * installs in the background and waits; the new version takes effect via the
  * in-app upgrade (menu UPGRADE button) or on the next launch after all tabs are
  * closed.
+ *
+ * An application with its sounds in several formats names the one it chose
+ * in the cookie `audioFormat` before this runs; the worker then pre-caches
+ * only the files of that format (ServiceWorkerPage::filterAudioFormat).
  */
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) {
@@ -151,7 +155,12 @@ function registerServiceWorker() {
   const swDisabled = Tool.readCookie('disableServiceWorker', false) === 'true';
   const swEnabled = !swDisabled && (!dm || (typeof dm === 'object' && dm.serviceWorker));
   if (swEnabled) {
-    navigator.serviceWorker.register('serviceWorker', {type: 'module'}).catch((error) => console.error('service worker registration failed:', error));
+    // the sound format the application has chosen (cookie 'audioFormat') goes
+    // in the script's address: a module service worker is fetched without
+    // cookies, so the page that generates it would not see the cookie
+    const audioFormat = String(Tool.readCookie('audioFormat', ''));
+    const script = 'serviceWorker'+(/^[a-z0-9]+$/.test(audioFormat) ? '?audioFormat='+audioFormat : '');
+    navigator.serviceWorker.register(script, {type: 'module'}).catch((error) => console.error('service worker registration failed:', error));
   } else {
     navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((reg) => reg.unregister()));
   }

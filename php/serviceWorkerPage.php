@@ -42,7 +42,8 @@ class ServiceWorkerPage extends AbstractPage {
    * app root, manifest and favicon, plus every JavaScript (from the active
    * import path directory), css and image file found by scanning the relevant
    * directories, and the static data of assets/ where a project has it (json,
-   * m4a, ogg, opus and mp3 — meshes, tracks and music a game fetches on demand;
+   * m4a, ogg, opus and mp3 — of the sound files only one format when the
+   * cookie `audioFormat` names it, see filterAudioFormat; meshes, tracks and music a game fetches on demand;
    * data/ is not scanned, the worker passes it through as dynamic). The
    * JavaScript directory follows importPath() so the pre-cache matches
    * whichever module set the app actually loads (js/ when a bundle is served,
@@ -62,9 +63,44 @@ class ServiceWorkerPage extends AbstractPage {
     // static data a game fetches on demand (geometryrace: the meshes of the
     // ships, the tracks of the worlds, the music of the worlds) — not under
     // data/, which the worker passes through as dynamic
-    $this->scanDir('assets', $assets, ['json', 'm4a', 'ogg', 'opus', 'mp3']);
-    return $assets;
+    $this->scanDir('assets', $assets, array_merge(['json'], self::AUDIO_EXTENSIONS));
+    return $this->filterAudioFormat($assets);
   } // collectAssets
+
+  /** the sound files of assets/ the worker pre-caches */
+  const AUDIO_EXTENSIONS = ['m4a', 'ogg', 'opus', 'mp3'];
+
+  /**
+   * Leaves only one format of the sound files of assets/ when the
+   * application has chosen one: an application that has its sounds in
+   * several formats detects at start which of them the browser plays and
+   * keeps it in the cookie `audioFormat` (the file extension); the worker
+   * then pre-caches the files of that format only, not all of them. The
+   * format comes in the worker's address (`serviceWorker?audioFormat=opus`,
+   * put there by registerServiceWorker from the cookie — a module service
+   * worker is fetched without cookies); the cookie itself is read as well,
+   * for a browser that does send it. Without either, with a value that is not a sound extension, or when assets/
+   * has no file of that format (a cookie of another application on the same
+   * origin), nothing is left out.
+   *
+   * @param array $assets The collected asset paths.
+   * @return array The asset paths without the sound files of the other formats.
+   */
+  private function filterAudioFormat($assets) {
+    $format = strtolower($_GET['audioFormat'] ?? $_COOKIE['audioFormat'] ?? '');
+    if (!in_array($format, self::AUDIO_EXTENSIONS, true)) return $assets;
+    $isAudio = function($path) {
+      return strpos($path, './assets/') === 0
+        && in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::AUDIO_EXTENSIONS, true);
+    };
+    $chosen = array_filter($assets, function($path) use ($isAudio, $format) {
+      return $isAudio($path) && strtolower(pathinfo($path, PATHINFO_EXTENSION)) === $format;
+    });
+    if (count($chosen) === 0) return $assets;
+    return array_values(array_filter($assets, function($path) use ($isAudio, $format) {
+      return !$isAudio($path) || strtolower(pathinfo($path, PATHINFO_EXTENSION)) === $format;
+    }));
+  } // filterAudioFormat
 
   /**
    * Recursively scans a directory and appends every file with a matching
