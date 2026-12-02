@@ -217,9 +217,11 @@ function peak(samples) {
   stream.play([[[0, 7, 0xAA]], [[0, 7, 0]]]);
   const before = stream.samples;
   render(80);
-  check('stream: a script at the latency, frames a frame apart', [log[7][0]-before, log[8][0]-log[7][0]], [5000, 1000]);
+  // (a new script replaces the one playing: play() resets the chip first)
+  check('stream: a script resets the chip first', log[7], ['reset']);
+  check('stream: a script at the latency, frames a frame apart', [log[8][0]-before, log[9][0]-log[8][0]], [5000, 1000]);
   stream.stop();
-  check('stream: stop resets the chip and drops the anchor', [log[9], stream.anchorFrame, stream.queue.length], [['reset'], null, 0]);
+  check('stream: stop resets the chip and drops the anchor', [log[10], stream.anchorFrame, stream.queue.length], [['reset'], null, 0]);
 
   // a block of samples: N values of one register, one every `cadence` units
   log.length = 0;
