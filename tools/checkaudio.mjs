@@ -32,6 +32,7 @@ const { POKEY } = await import('../js/audio/chip/pokey.js');
 const { ChipStream } = await import('../js/audio/chip/chipStream.js');
 const { SID } = await import('../js/audio/chip/sid.js');
 const { AY } = await import('../js/audio/chip/ay.js');
+const { Beeper } = await import('../js/audio/chip/beeper.js');
 const { OPL2Chip } = await import('../js/audio/chip/opl2Chip.js');
 const { LFSRNoise, Clock, Lowpass, Highpass, GatedRC, SwitchedGainLowpass, mixerWeights,
   LadderDAC, CC555, TriangleWave, SquareWave, FixedSquare, SampleHold, Ramp, RCDischarge, Filter1, Filter2 } = await import('../js/audio/chip/discrete.js');
@@ -738,6 +739,32 @@ function peak(samples) {
   mixer.render(left, right, 6);
   check('mixer: the sample plays at the gains and the channel is free after it', [Array.from(left), Array.from(right), mixer.isPlaying(1)],
     [[0.5, -0.5, 0.25, 0, 0, 0], [0.25, -0.25, 0.125, 0, 0, 0], false]);
+}
+
+// ---------------------------------------------------------------- beeper
+{
+  // the level is bit 4 of the byte written to port $FE, whatever the border's bits
+  const chip = new Beeper(Beeper.CLOCK_ZX48, 44100);
+  const out = new Float32Array(8);
+  chip.render(out, 0, 4);
+  chip.write(0, 0x1F);
+  chip.render(out, 4, 2);
+  chip.write(0, 0x07);
+  chip.render(out, 6, 2);
+  check('beeper: the output is bit 4 of the last write', Array.from(out), [0, 0, 0, 0, 1, 1, 0, 0]);
+  chip.write(0, 0x10);
+  chip.reset();
+  chip.render(out, 0, 8);
+  check('beeper: reset is the speaker at rest', peak(out), 0);
+  // in a stream whose unit is a T state: a millisecond pulse a frame is 44 samples at 44.1 kHz
+  const stream = new ChipStream(new Beeper(Beeper.CLOCK_ZX48, 44100), 44100, {rate: 50, lines: 69888, latency: 0});
+  stream.frame(1, [[0, 0, 0x18], [3500, 0, 0x00]]);
+  stream.frame(2, [[0, 0, 0x18], [3500, 0, 0x00]]);
+  const pulses = new Float32Array(1764);
+  stream.render(pulses, 0, pulses.length);
+  let high = 0, rises = 0;
+  pulses.forEach((v, i) => { high += v; rises += (v === 1 && (i === 0 || pulses[i-1] === 0)) ? 1 : 0; });
+  check('beeper: two pulses of 3500 T, a frame apart, are two of 44 samples', [rises, high, pulses[882], pulses[882+44]], [2, 88, 1, 0]);
 }
 
 // -------------------------------------------------------------------- AY
