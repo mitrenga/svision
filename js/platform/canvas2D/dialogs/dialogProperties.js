@@ -37,6 +37,8 @@ const { DialogTheme } = await import('./dialogTheme.js?ver='+window.srcVersion);
  *
  * Nested dialogs:
  * - `remapKeys` — RemapKeysEntity, opened by SettingsEntity (CHANGE, CONFIGURE)
+ *   and DisplayOptionsEntity (CHANGE of DISPLAY in a game with display
+ *   options of its own), which goes into the same window
  * - `selectingGamepad` — SelectingGamepadEntity, opened by SettingsEntity
  *   under the label of the selected gamepad (no `x`, `y`, `width`: computed
  *   as a drop-down list; `false` in any of the four, the height included,

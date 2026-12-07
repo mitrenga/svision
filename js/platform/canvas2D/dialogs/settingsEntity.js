@@ -7,6 +7,7 @@ const { ButtonEntity } = await import('../buttonEntity.js?ver='+window.srcVersio
 const { RemapKeysEntity } = await import('./remapKeysEntity.js?ver='+window.srcVersion);
 const { SelectingGamepadEntity } = await import('./selectingGamepadEntity.js?ver='+window.srcVersion);
 const { DialogEntity } = await import('./dialogEntity.js?ver='+window.srcVersion);
+const { DisplayOptionsEntity } = await import('./displayOptionsEntity.js?ver='+window.srcVersion);
 const { Tool } = await import('../../../tool.js?ver='+window.srcVersion);
 const { DialogProperties } = await import('./dialogProperties.js?ver='+window.srcVersion);
 const { DialogTheme } = await import('./dialogTheme.js?ver='+window.srcVersion);
@@ -34,7 +35,8 @@ const { DialogTheme } = await import('./dialogTheme.js?ver='+window.srcVersion);
  * (a terminal whose dot is twice as tall as wide widens them twice, so
  * they keep their shape). In 200 x 124 with the 5x5 fonts it is the ZX Spectrum
  * panel as it was (the device list three pixels narrower). The dialogs the
- * panel opens on top of itself — RemapKeysEntity (CHANGE, CONFIGURE) and
+ * panel opens on top of itself — RemapKeysEntity (CHANGE, CONFIGURE),
+ * DisplayOptionsEntity (CHANGE of DISPLAY, in the remap dialog's window) and
  * SelectingGamepadEntity — go into windows of their own, placed and coloured
  * by the `remapKeys` and `selectingGamepad` parts of the same properties.
  * When CLOSE shuts the panel, a 'contentClosed' event goes to the parent so a
@@ -184,8 +186,8 @@ export class SettingsEntity extends AbstractEntity {
   /**
    * Builds all child entities of the panel: the device list, separators, and the
    * device-specific option rows and buttons of every group — keyboard, mouse,
-   * gamepad, touchscreen and DISPLAY (the display style row and its CHANGE
-   * button, see `displayStyleChange`). The mouse group (its icon, the
+   * gamepad, touchscreen and DISPLAY (the display style, the game's own
+   * display options and the CHANGE button, see `displayStyleChange`). The mouse group (its icon, the
    * ENABLE/DISABLE buttons and the option rows) is built only when the game
    * offers the mouse as a game control, `'mouse' in options`; otherwise the
    * device list has no MOUSE row either.
@@ -312,9 +314,18 @@ export class SettingsEntity extends AbstractEntity {
     var touchChangeWidth = DialogTheme.textWidth(m.button, 'CHANGE')+8;
     this.bottomButton('CHANGE', {id: 'touchscreenChange'}, ['Enter'], this.theme.buttonColor, 'touchscreen.supported', m.centerX+Math.floor(touchChangeWidth/2), 4, touchBottom+6);
 
-    // display
-    this.addEntity(new TextEntity(this, fonts, m.keysX, m.top, m.labelsWidth, m.rowHeight, 'STYLE', this.theme.penColor, false, {margin: 2, group: 'display', hide: true}));
-    this.addEntity(new TextEntity(this, fonts, m.valuesX, m.top, m.valuesWidth, m.rowHeight, this.app.layout.displayStyle.toUpperCase(), this.theme.valueColor, false, {margin: 2, align: 'center', group: 'display', member: 'display.style', hide: true}));
+    // display: the style and the game's own options, one row each; the values column is as wide as the
+    // widest value needs, never narrower than the others'. CHANGE toggles the style when it is the
+    // only option, with more of them it opens the dialog of the display options (DisplayOptionsEntity)
+    var displayRows = DisplayOptionsEntity.rows(this.options);
+    var displayValuesWidth = Math.max(m.valuesWidth, DisplayOptionsEntity.valuesWidth(fonts, displayRows));
+    var displayValuesX = m.rightX-displayValuesWidth;
+    var displayLabelsWidth = Math.min(m.labelsWidth, displayValuesX-m.keysX);
+    displayRows.forEach((row, r) => {
+      var y = m.top+r*m.rowPitch;
+      this.addEntity(new TextEntity(this, fonts, m.keysX, y, displayLabelsWidth, m.rowHeight, row.label, this.theme.penColor, false, {margin: 2, group: 'display', hide: true}));
+      this.addEntity(new TextEntity(this, fonts, displayValuesX, y, displayValuesWidth, m.rowHeight, DisplayOptionsEntity.value(this.app, row).toUpperCase(), this.theme.valueColor, false, {margin: 2, align: 'center', group: 'display', member: 'display.'+row.id, hide: true}));
+    });
     this.bottomButton('CHANGE', {id: 'displayStyleChange'}, ['Enter', 'GamepadOK'], this.theme.buttonColor, 'display', changeRight);
 
     // every grouped entity starts hidden: the selected device's group is shown here
@@ -587,7 +598,9 @@ export class SettingsEntity extends AbstractEntity {
   /**
    * Handles input and UI events for the panel: device navigation, opening remap and
    * gamepad dialogs, enabling/disabling the mouse, ignoring gamepads, cycling
-   * touchscreen layouts and toggling the display style (sharp/retro).
+   * touchscreen layouts and, with CHANGE of DISPLAY, toggling the display
+   * style (sharp/retro) — or, when the game has display options of its own
+   * (`options.display.rows`), opening their dialog, DisplayOptionsEntity.
    * @param {Object} event - The event object, including its id and key fields.
    * @returns {boolean} True if the event was handled.
    */
@@ -745,12 +758,15 @@ export class SettingsEntity extends AbstractEntity {
         return true;
 
       case 'displayStyleChange':
-        var newStyle = (this.app.layout.displayStyle == 'retro') ? 'sharp' : 'retro';
-        Tool.writeCookie('displayStyle', newStyle);
-        // the layout constructor reads the cookie only at startup, so apply
-        // the new style directly and force a resize to switch it immediately
-        this.app.layout.displayStyle = newStyle;
-        this.app.resizeRequested = true;
+        var displayRows = DisplayOptionsEntity.rows(this.options);
+        if (displayRows.length > 1) {
+          // more options than the style: a dialog of its own, placed and coloured as the remap dialog is
+          var p = this.properties.remapKeys;
+          this.addModalEntity(new DialogEntity(this, (p.x === false) ? 0 : p.x, (p.y === false) ? 0 : p.y, (p.width === false) ? this.width : p.width, (p.height === false) ? this.height : p.height, 'DISPLAY OPTIONS', p, (dialog) => new DisplayOptionsEntity(dialog, dialog.innerX, dialog.innerY, dialog.innerWidth, dialog.innerHeight, this.options, p)));
+          return true;
+        }
+        // the style alone: CHANGE toggles it at once
+        var newStyle = DisplayOptionsEntity.change(this.app, displayRows[0]);
         this.sendEvent(0, 0, {id: 'updateEntity', member: 'display.style', text: newStyle.toUpperCase()});
         return true;
     }
