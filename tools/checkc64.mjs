@@ -22,6 +22,7 @@ const { C64Charset } = await import('../js/platform/canvas2D/c64/c64Charset.js')
 const { C64SpriteData } = await import('../js/platform/canvas2D/c64/c64SpriteData.js');
 const { C64SpriteEntity } = await import('../js/platform/canvas2D/c64/c64SpriteEntity.js');
 const { C64Sprites } = await import('../js/platform/canvas2D/c64/c64Sprites.js');
+const { C64BitmapRAM } = await import('../js/platform/canvas2D/c64/c64BitmapRAM.js');
 // ★ a classic script, not a module — the same file a game's worker pulls in
 import { createRequire } from 'node:module';
 const { loadClassicScript } = createRequire(import.meta.url)('./classicScript.cjs');
@@ -372,6 +373,8 @@ function hex(bytes) {
     },
     inputEventsManager: {updateGamepadsStates() {}},
     audioManager: false,
+    // AbstractApp.bootPending: the boot hands over only when the data is there
+    bootPending() { return !!this.dataPending; },
     switchedTo: null,
     setModel(name) { this.switchedTo = name; },
     // the application data on its way (AbstractApp.appDataPending)
@@ -711,6 +714,45 @@ function hex(bytes) {
   sprites.setRegisters(vic).setPointers([0x81]);
   sprites.paint32(pixels, true);
   check('multicolour: 01 is $D025 and two pixels wide', [at(0, 0), at(1, 0), at(2, 0)], [palette[7], palette[7], 0]);
+}
+
+// ------------------------------------------------------------ hires bitmap
+
+{
+  const palette = C64TextRAM.lookup(true);
+  const bitmap = new C64BitmapRAM();
+  const pixels = new Uint32Array(320*200);
+  const at = (x, y) => pixels[y*320+x];
+  check('bitmap: 8000 bytes and 1000 cells', [bitmap.bitmap.length, bitmap.matrix.length], [8000, 1000]);
+  // cell (col 2, row 1): colours white on blue, line 3 = $A5
+  bitmap.matrix[1*40+2] = 0x16;
+  bitmap.bitmap[(1*40+2)*8+3] = 0xA5;
+  bitmap.setMemory();
+  bitmap.paint32(pixels, true);
+  check('bitmap: the bytes of a cell are its lines, bit 7 the leftmost pixel',
+        [16, 17, 18, 19, 20, 21, 22, 23].map((x) => at(x, 11)),
+        [1, 6, 1, 6, 6, 1, 6, 1].map((c) => palette[c]));
+  check('bitmap: clear bits take the low nibble, also on the other lines', [at(16, 10), at(16, 12)], [palette[6], palette[6]]);
+  check('bitmap: a cell with matrix 0 is black', at(0, 0), palette[0]);
+  check('bitmap: pixelAt agrees with the painter', [bitmap.pixelAt(16, 11), bitmap.pixelAt(17, 11), bitmap.pixelAt(0, 0)], [1, 6, 0]);
+  // the last cell
+  bitmap.matrix[999] = 0x70;
+  bitmap.bitmap[7999] = 0x01;
+  bitmap.setMemory();
+  bitmap.paint32(pixels, true);
+  check('bitmap: the last byte is the last line of the last cell', [at(319, 199), at(318, 199)], [palette[7], palette[0]]);
+  // display off: the border colour everywhere
+  const version = bitmap.version;
+  bitmap.setBorder(2).setDisplay(false);
+  bitmap.paint32(pixels, true);
+  check('bitmap: with the display off the picture is the border colour', [at(0, 0), at(16, 11), at(319, 199)], [palette[2], palette[2], palette[2]]);
+  check('bitmap: the setters bump the version only on a change', [bitmap.version, bitmap.setDisplay(false).setBorder(2).version], [version+2, version+2]);
+  // views into a game's memory are used, not copied
+  const memory = new Uint8Array(65536);
+  const view = new C64BitmapRAM(memory.subarray(0xE000, 0xFF40), memory.subarray(0xCC00, 0xCFE8));
+  memory[0xCC00] = 0x50; memory[0xE000] = 0x80;
+  view.paint32(pixels, true);
+  check('bitmap: views into the game memory are read in place', [at(0, 0), at(1, 0)], [palette[5], palette[0]]);
 }
 
 console.log(`checkc64: ${checks} checks, ${differences} differences`);
