@@ -23,6 +23,7 @@ class ServiceWorkerPage extends AbstractPage {
     $version = $this->readVersion();
     $output = str_replace('/* PHP_ASSETS_PLACEHOLDER */', $assetsContent, $template);
     $output = str_replace("'PHP_VERSION_PLACEHOLDER'", "'".$version."'", $output);
+    $output = str_replace("'PHP_PLATFORM_PLACEHOLDER'", "'".($this->workerPlatform() ?? '')."'", $output);
     $this->data[] = $output;
   } // createPage
 
@@ -36,6 +37,42 @@ class ServiceWorkerPage extends AbstractPage {
       echo $line;
     }
   } // showPage
+
+  /**
+   * The platform this worker serves, for an application of several platforms
+   * (R-065), or null. It comes in the worker's address
+   * (`serviceWorker?platform=zx`, put there by registerServiceWorker from
+   * what the page runs on — a module service worker is fetched without
+   * cookies); without it the cookie decides, as for the page.
+   *
+   * @return string|null The platform name, or null.
+   */
+  private function workerPlatform() {
+    return $this->platform(isset($_GET['platform']) ? (string)$_GET['platform'] : null);
+  } // workerPlatform
+
+  /**
+   * Leaves out the JavaScript of the other platforms of an application of
+   * several platforms (R-065): their directories (app/<platform>/ or
+   * js/<platform>/) and their bundles (js/bundle.<version>.<platform>...).
+   * The worker of a platform pre-caches the code of that platform only.
+   *
+   * @param array $assets The collected asset paths.
+   * @return array The asset paths without the code of the other platforms.
+   */
+  private function filterPlatform($assets) {
+    $platform = $this->workerPlatform();
+    if ($platform === null) return $assets;
+    $root = './'.$this->importPath().'/';
+    $others = array_diff($this->platforms(), [$platform]);
+    return array_values(array_filter($assets, function($path) use ($root, $others) {
+      foreach ($others as $other) {
+        if (strpos($path, $root.$other.'/') === 0) return false;
+        if (preg_match('~^\\./js/bundle\\..*\\.'.preg_quote($other, '~').'(\\.min)?\\.js$~', $path)) return false;
+      }
+      return true;
+    }));
+  } // filterPlatform
 
   /**
    * Collects the list of asset URLs the service worker should pre-cache: the
@@ -64,7 +101,7 @@ class ServiceWorkerPage extends AbstractPage {
     // ships, the tracks of the worlds, the music of the worlds) — not under
     // data/, which the worker passes through as dynamic
     $this->scanDir('assets', $assets, array_merge(['json'], self::AUDIO_EXTENSIONS));
-    return $this->filterAudioFormat($assets);
+    return $this->filterPlatform($this->filterAudioFormat($assets));
   } // collectAssets
 
   /** the sound files of assets/ the worker pre-caches */

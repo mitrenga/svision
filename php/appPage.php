@@ -55,11 +55,20 @@ class AppPage extends AbstractPage {
     $this->data[] = '    <script>window.appIconSprite = false;</script>';
 
     $this->data[] = '    <script>window.importPath = "'.$this->importPath().'";</script>';
+    // an application of several platforms (R-065): the platform this page
+    // runs on, the choice the menu offers, and the entry point of the platform
+    $platform = $this->platform();
+    $entry = 'app/main.js';
+    if ($platform !== null) {
+      $this->data[] = '    <script>window.appPlatformName = "'.$platform.'";</script>';
+      $this->data[] = '    <script>window.appPlatforms = '.json_encode($this->platforms()).';</script>';
+      $entry = 'app/'.$platform.'/main.js';
+    }
 
     if ($bundle !== false) {
       $this->data[] = '    <script type="module" src="'.$bundle.'?ver='.$srcVersion.'"></script>';
     } elseif (!empty($GLOBALS['devMode'])) {
-      $this->data[] = '    <script type="module" src="app/main.js?ver='.$srcVersion.'"></script>';
+      $this->data[] = '    <script type="module" src="'.$entry.'?ver='.$srcVersion.'"></script>';
     } else {
       $this->data[] = '    <script type="module" src="app/svision/js/maintenance.js?ver='.$srcVersion.'"></script>';
     }

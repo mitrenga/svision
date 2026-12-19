@@ -159,7 +159,13 @@ function registerServiceWorker() {
     // in the script's address: a module service worker is fetched without
     // cookies, so the page that generates it would not see the cookie
     const audioFormat = String(Tool.readCookie('audioFormat', ''));
-    const script = 'serviceWorker'+(/^[a-z0-9]+$/.test(audioFormat) ? '?audioFormat='+audioFormat : '');
+    // the same goes for the platform of an application of several platforms
+    // (R-065): the worker pre-caches the code of the platform the page runs on
+    const platform = String(window.appPlatformName || '');
+    const params = [];
+    if (/^[a-z0-9]+$/.test(platform)) { params.push('platform='+platform); }
+    if (/^[a-z0-9]+$/.test(audioFormat)) { params.push('audioFormat='+audioFormat); }
+    const script = 'serviceWorker'+(params.length ? '?'+params.join('&') : '');
     navigator.serviceWorker.register(script, {type: 'module'}).catch((error) => console.error('service worker registration failed:', error));
   } else {
     navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((reg) => reg.unregister()));

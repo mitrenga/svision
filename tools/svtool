@@ -25,6 +25,7 @@ const VERSION_FILE = 'app/version.js';
 const CONFIG_FILE  = 'config/config.php';
 const COMPILE_FILE = 'config/compile.json';
 const ENTRY_FILE   = 'main.js';   // the one module the app shell loads; everything else hangs off its header
+                                  // (an application of several platforms has one per platform: <platform>/main.js)
 const INFODB_FILE  = 'config/infoDB.sql';
 const RECENT_LIMIT = 10;   // default number of recent DB records shown by `info`
 
@@ -104,18 +105,20 @@ function cmdInfo($limitArg = null) {
   if (!is_dir(JS_DIR)) {
     echo "js/ directory: missing\n";
   } else {
-    $list = readCompileList();
+    foreach (appVariants() as $platform) {
+      $list = readCompileList($platform);
 
-    // 1) The bundle deploy: the bundle file plus the standalone files (worker,
-    //    audio worklet, ...) — all equally needed for the app to run.
-    echo "Bundle files:\n";
-    foreach (bundleDeployFiles($version, $list) as $file) {
-      echo "  $file: " . (is_file($file) ? 'present' : 'missing') . "\n";
+      // 1) The bundle deploy: the bundle file plus the standalone files (worker,
+      //    audio worklet, ...) — all equally needed for the app to run.
+      echo "Bundle files" . variantLabel($platform) . ":\n";
+      foreach (bundleDeployFiles($version, $list, $platform) as $file) {
+        echo "  $file: " . (is_file($file) ? 'present' : 'missing') . "\n";
+      }
+
+      // 2) The debug bundle: built on demand, never part of a production deploy.
+      $debug = debugBundlePath($version, $platform);
+      echo "Debug bundle" . variantLabel($platform) . ": " . (is_file($debug) ? "present ($debug)" : 'none') . "\n";
     }
-
-    // 2) The debug bundle: built on demand, never part of a production deploy.
-    $debug = debugBundlePath($version);
-    echo "Debug bundle: " . (is_file($debug) ? "present ($debug)" : 'none') . "\n";
   }
 
   // 3) The most recent database records, as defined by config/infoDB.sql.
@@ -229,17 +232,18 @@ function cmdBuild($target) {
     $target = 'bundle';
   }
 
-  switch ($target) {
-    case 'bundle':       buildBundle(false); break;
-    case 'debug-bundle': buildBundle(true);  break;
-    default:
-      fwrite(STDERR, "build: unknown target '$target' (use 'bundle' or 'debug-bundle').\n");
-      exit(1);
+  if ($target !== 'bundle' && $target !== 'debug-bundle') {
+    fwrite(STDERR, "build: unknown target '$target' (use 'bundle' or 'debug-bundle').\n");
+    exit(1);
+  }
+  // An application of several platforms (R-065) gets one bundle per platform.
+  foreach (appVariants() as $platform) {
+    buildBundle($target === 'debug-bundle', $platform);
   }
 
   // Non-fatal compatibility warning; `verify` turns the same check into a gate.
   echo "\n";
-  reportES2018(es2018Scan(es2018Targets(readCompileList())));
+  reportES2018(es2018Scan(es2018Targets(allCompileLists())));
 } // cmdBuild
 
 /**
@@ -250,10 +254,10 @@ function cmdBuild($target) {
  * whose console cannot be opened still points at one readable line — the
  * '// === <source> ===' separators say which source it came from.
  */
-function buildBundle($debug = false) {
+function buildBundle($debug = false, $platform = null) {
   $version = readVersion();
-  $bundle  = $debug ? debugBundlePath($version) : bundlePath($version);
-  $list    = readCompileList();
+  $bundle  = $debug ? debugBundlePath($version, $platform) : bundlePath($version, $platform);
+  $list    = readCompileList($platform);
 
   warnGraphProblems($list);
 
@@ -359,7 +363,7 @@ function bundleCode($data, $rel) {
  * Runtime API usage (AudioWorklet, etc.) is NOT checked — only language syntax.
  */
 function es2018Targets($list) {
-  $files = array_merge($list['bundle'], $list['standalone']);
+  $files = array_values(array_unique(array_merge($list['bundle'], $list['standalone'])));
   if (is_file(APP_DIR . '/svision/js/maintenance.js')) {
     $files[] = 'svision/js/maintenance.js';
   }
@@ -641,7 +645,31 @@ function readConfig() {
  * Returns 'bundle' and 'standalone' plus what the walk found wrong:
  * 'missing' (a header points at a file that is not there) and 'cycles'.
  */
-function readCompileList() {
+function readCompileList($platform = null) {
+  $data = readCompileFile();
+  $entry = entryFile($platform);
+  if (isset($data['bundle'])) {
+    fwrite(STDERR, "  WARN " . COMPILE_FILE . ": the 'bundle' list is ignored — it is derived from the sources (R-019).\n");
+  }
+  if (!is_file(APP_DIR . '/' . $entry)) {
+    fwrite(STDERR, "Cannot find " . APP_DIR . '/' . $entry . " (the entry point every source hangs off).\n");
+    exit(1);
+  }
+
+  $graph = importGraph($entry);
+  return [
+    'entry'      => $entry,
+    'bundle'     => $graph['order'],
+    'standalone' => (isset($data['standalone']) && is_array($data['standalone'])) ? $data['standalone'] : [],
+    'missing'    => $graph['missing'],
+    'cycles'     => $graph['cycles'],
+  ];
+} // readCompileList
+
+/**
+ * config/compile.json as an array; exits when it is missing or malformed.
+ */
+function readCompileFile() {
   if (!is_file(COMPILE_FILE)) {
     fwrite(STDERR, "Cannot find " . COMPILE_FILE . " (run from the app root directory).\n");
     exit(1);
@@ -651,22 +679,64 @@ function readCompileList() {
     fwrite(STDERR, COMPILE_FILE . " must be a JSON object with a 'standalone' array.\n");
     exit(1);
   }
-  if (isset($data['bundle'])) {
-    fwrite(STDERR, "  WARN " . COMPILE_FILE . ": the 'bundle' list is ignored — it is derived from the sources (R-019).\n");
-  }
-  if (!is_file(APP_DIR . '/' . ENTRY_FILE)) {
-    fwrite(STDERR, "Cannot find " . APP_DIR . '/' . ENTRY_FILE . " (the entry point every source hangs off).\n");
-    exit(1);
-  }
+  return $data;
+} // readCompileFile
 
-  $graph = importGraph(ENTRY_FILE);
-  return [
-    'bundle'     => $graph['order'],
-    'standalone' => (isset($data['standalone']) && is_array($data['standalone'])) ? $data['standalone'] : [],
-    'missing'    => $graph['missing'],
-    'cycles'     => $graph['cycles'],
-  ];
-} // readCompileList
+/**
+ * The platforms of an application that runs on several of them (R-065):
+ * the optional 'platforms' list of config/compile.json, e.g. ["zx", "c64"].
+ * Such an application has one entry point and one bundle per platform
+ * (app/<platform>/main.js -> js/bundle.<version>.<platform>.min.js); the
+ * 'standalone' list stays one, with the platform directory in the paths.
+ * Mirrors $appPlatforms of the application's index.php. An ordinary
+ * application has no such list and nothing here applies to it.
+ */
+function appPlatforms() {
+  $data = readCompileFile();
+  if (!isset($data['platforms']) || !is_array($data['platforms'])) {
+    return [];
+  }
+  foreach ($data['platforms'] as $platform) {
+    if (!is_string($platform) || !preg_match('/^[a-z0-9]+$/', $platform)) {
+      fwrite(STDERR, COMPILE_FILE . ": 'platforms' must be a list of names of lower-case letters and digits.\n");
+      exit(1);
+    }
+  }
+  return $data['platforms'];
+} // appPlatforms
+
+/**
+ * What a command walks through: the platforms of the application, or the
+ * single null of an ordinary application.
+ */
+function appVariants() {
+  $platforms = appPlatforms();
+  return count($platforms) ? $platforms : [null];
+} // appVariants
+
+/** ' (zx)' for a platform, '' for an ordinary application. */
+function variantLabel($platform) {
+  return ($platform === null) ? '' : " ($platform)";
+} // variantLabel
+
+/** The entry source, relative to app/: main.js, or <platform>/main.js. */
+function entryFile($platform = null) {
+  return ($platform === null) ? ENTRY_FILE : $platform . '/' . ENTRY_FILE;
+} // entryFile
+
+/**
+ * The source lists of all variants merged into one (for the checks that look
+ * at every file that ships, whatever the platform).
+ */
+function allCompileLists() {
+  $all = ['bundle' => [], 'standalone' => []];
+  foreach (appVariants() as $platform) {
+    $list = readCompileList($platform);
+    $all['bundle'] = array_values(array_unique(array_merge($all['bundle'], $list['bundle'])));
+    $all['standalone'] = $list['standalone'];
+  }
+  return $all;
+} // allCompileLists
 
 /**
  * Walk the import graph from one entry source and return the files in
@@ -712,67 +782,71 @@ function graphWalk($rel, $importer, &$order, &$state, &$missing, &$cycles, $stac
 
 function cmdVerify() {
   $version = readVersion();
-  $bundle  = bundlePath($version);
-  $debug   = debugBundlePath($version);
-  $list    = readCompileList();
   $problems = 0;
 
   $devMode   = readDevMode();
   $actual    = is_dir(JS_DIR) ? listFilesRel(JS_DIR) : [];
-  $hasBundle = is_file($bundle);
+  $expected  = [];
+  $list      = null;
 
-  // 1) Bundle deploy: the bundle file plus the standalone files, evaluated as
-  //    one set of equally important files. A missing piece is only an error in
-  //    production, or once a bundle exists (then its companions must too); in
-  //    development with no bundle the app is served from the sources instead.
-  $requireDeploy = $hasBundle || !$devMode;
-  echo "Bundle files:\n";
+  // An application of several platforms (R-065) is checked platform by
+  // platform: each has its own bundle, derived from its own entry point.
+  foreach (appVariants() as $platform) {
+    $bundle  = bundlePath($version, $platform);
+    $debug   = debugBundlePath($version, $platform);
+    $list    = readCompileList($platform);
+    $hasBundle = is_file($bundle);
 
-  if (!$hasBundle) {
-    echo "  $bundle: " . ($devMode ? "missing (development mode)" : "missing") . "\n";
-    if (!$devMode) $problems++;
-  } elseif (file_get_contents($bundle) === runTerser(bundleSource($list['bundle']))) {
-    echo "  $bundle: OK\n";
-  } else {
-    echo "  $bundle: INCORRECT — does not match current sources (rebuild)\n";
-    $problems++;
+    // 1) Bundle deploy: the bundle file plus the standalone files, evaluated as
+    //    one set of equally important files. A missing piece is only an error in
+    //    production, or once a bundle exists (then its companions must too); in
+    //    development with no bundle the app is served from the sources instead.
+    $requireDeploy = $hasBundle || !$devMode;
+    echo "Bundle files" . variantLabel($platform) . ":\n";
+    if (!$hasBundle) {
+      echo "  $bundle: " . ($devMode ? "missing (development mode)" : "missing") . "\n";
+      if (!$devMode) $problems++;
+    } elseif (file_get_contents($bundle) === runTerser(bundleSource($list['bundle']))) {
+      echo "  $bundle: OK\n";
+    } else {
+      echo "  $bundle: INCORRECT — does not match current sources (rebuild)\n";
+      $problems++;
+    }
+    foreach ($list['standalone'] as $rel) {
+      $status = standaloneStatus($rel);
+      echo "  " . JS_DIR . "/$rel: $status\n";
+      if ($status !== 'OK' && $requireDeploy) $problems++;
+    }
+
+    // 2) The debug bundle. It is built on demand and never belongs to a
+    //    production deploy, so its presence is a problem there — but where it is
+    //    present it still has to match the current sources.
+    if (!is_file($debug)) {
+      echo "Debug bundle" . variantLabel($platform) . ": none\n";
+    } elseif (file_get_contents($debug) !== bundleSource($list['bundle'])) {
+      echo "Debug bundle: $debug INCORRECT — does not match current sources (rebuild)\n";
+      $problems++;
+    } elseif (!$devMode) {
+      echo "Debug bundle: $debug present — unminified, does not belong in production\n";
+      $problems++;
+    } else {
+      echo "Debug bundle: $debug OK\n";
+    }
+
+    // 3) The sources themselves: the derived bundle list, the standalone list,
+    //    and anything wrong with either.
+    $problems += reportSources($list);
+
+    $expected[ltrim(substr($bundle, strlen(JS_DIR)), '/')] = true;
+    $expected[ltrim(substr($debug, strlen(JS_DIR)), '/')]  = true;
+    foreach ($list['standalone'] as $rel) {
+      $expected[$rel] = true;
+    }
   }
-
-  foreach ($list['standalone'] as $rel) {
-    $status = standaloneStatus($rel);
-    echo "  " . JS_DIR . "/$rel: $status\n";
-    if ($status !== 'OK' && $requireDeploy) $problems++;
-  }
-
-  // 2) The debug bundle. It is built on demand and never belongs to a
-  //    production deploy, so its presence is a problem there — but where it is
-  //    present it still has to match the current sources.
-  if (!is_file($debug)) {
-    echo "Debug bundle: none\n";
-  } elseif (file_get_contents($debug) !== bundleSource($list['bundle'])) {
-    echo "Debug bundle: $debug INCORRECT — does not match current sources (rebuild)\n";
-    $problems++;
-  } elseif (!$devMode) {
-    echo "Debug bundle: $debug present — unminified, does not belong in production\n";
-    $problems++;
-  } else {
-    echo "Debug bundle: $debug OK\n";
-  }
-
-  // 3) The sources themselves: the derived bundle list, the standalone list,
-  //    and anything wrong with either.
-  $problems += reportSources($list);
 
   // 4) Anything in js/ that is neither a bundle nor a standalone file. The
   //    bundle sources themselves must NOT be there — leftovers of an older
   //    deploy variant show up here and are cleared with `svtool clean`.
-  $expected = [
-    ltrim(substr($bundle, strlen(JS_DIR)), '/') => true,
-    ltrim(substr($debug, strlen(JS_DIR)), '/')  => true,
-  ];
-  foreach ($list['standalone'] as $rel) {
-    $expected[$rel] = true;
-  }
   $extra = array_filter($actual, fn($rel) => !isset($expected[$rel]));
   if (count($extra) === 0) {
     echo "Unexpected files: none\n";
@@ -781,6 +855,7 @@ function cmdVerify() {
     foreach ($extra as $rel) echo "  $rel\n";
     $problems++;
   }
+  $list = allCompileLists();
 
   // 5) ES2018 gate for the oldest target engines (e.g. old smart TVs).
   //    Authoritative parse check via es-check on the built artifacts; falls
@@ -826,7 +901,7 @@ function cmdVerify() {
 function reportSources($list) {
   $problems = 0;
   echo "Sources: " . count($list['bundle']) . " bundled (derived from the headers, entry "
-     . ENTRY_FILE . "), " . count($list['standalone']) . " standalone\n";
+     . $list['entry'] . "), " . count($list['standalone']) . " standalone\n";
 
   foreach ($list['missing'] as $rel) {
     echo "  missing source: $rel\n";
@@ -970,24 +1045,24 @@ function readVersion() {
 /**
  * Build the production bundle path for the given version.
  */
-function bundlePath($version) {
-  return "js/bundle.$version.min.js";
+function bundlePath($version, $platform = null) {
+  return "js/bundle.$version" . (($platform === null) ? '' : ".$platform") . ".min.js";
 } // bundlePath
 
 /**
  * Build the debug bundle path for the given version: the same concatenation as
  * the production bundle, only left unminified.
  */
-function debugBundlePath($version) {
-  return "js/bundle.$version.js";
+function debugBundlePath($version, $platform = null) {
+  return "js/bundle.$version" . (($platform === null) ? '' : ".$platform") . ".js";
 } // debugBundlePath
 
 /**
  * The files that make up a bundle deploy, as js/ paths: the bundle itself
  * followed by the standalone files. All are equally required for the app.
  */
-function bundleDeployFiles($version, $list) {
-  $files = [bundlePath($version)];
+function bundleDeployFiles($version, $list, $platform = null) {
+  $files = [bundlePath($version, $platform)];
   foreach ($list['standalone'] as $rel) {
     $files[] = JS_DIR . '/' . $rel;
   }

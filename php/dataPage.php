@@ -53,7 +53,8 @@ class DataPage extends AbstractPage {
     }
     $files = [];
     foreach ($request['keys'] as $key) {
-      if (!is_string($key) || !preg_match('/^[A-Za-z0-9_-]+$/', $key)) {
+      // a key may name a file in a platform's directory of data/ (R-065): zx/screen
+      if (!is_string($key) || !preg_match('/^([a-z0-9]+\/)?[A-Za-z0-9_-]+$/', $key)) {
         $this->data = ['error' => ['message' => 'invalid key']];
         return;
       }

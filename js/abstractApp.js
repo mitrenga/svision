@@ -1,3 +1,4 @@
+const { Tool } = await import('./tool.js?ver='+window.srcVersion);
 const { InputEventsManager } = await import('./inputEventsManager.js?ver='+window.srcVersion);
 // begin code
 
@@ -266,6 +267,38 @@ export class AbstractApp {
     // reload on both outcomes, so a failed cleanup never leaves the app stuck
     Promise.all(cleanups).then(() => window.location.reload(), () => window.location.reload());
   } // upgradeApp
+
+  /**
+   * Switches an application of several platforms (R-065) to another platform:
+   * keeps the choice in the cookie the server reads (application prefix +
+   * 'Platform'), lets go of the service worker — it serves the shell and the
+   * code of the platform it was registered for; the caches stay, so coming
+   * back to a platform downloads nothing — and loads the page again, which
+   * boots the chosen platform. In a developer build a ?devPlatform= in the
+   * address is dropped, or it would override the choice.
+   * @param {string} platform - One of window.appPlatforms.
+   * @returns {boolean} False when the platform is not offered or already runs.
+   */
+  switchPlatform(platform) {
+    var platforms = window.appPlatforms || [];
+    if (platforms.indexOf(platform) < 0 || platform === window.appPlatformName) {
+      return false;
+    }
+    Tool.writeCookie(window.appPrefix+'Platform', platform);
+    var reload = () => {
+      var url = new URL(window.location.href);
+      url.searchParams.delete('devPlatform');
+      window.location.replace(url.toString());
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations()
+        .then((regs) => Promise.all(regs.map((reg) => reg.unregister())))
+        .then(reload, reload);
+    } else {
+      reload();
+    }
+    return true;
+  } // switchPlatform
 
   /**
    * Saves data to localStorage under the application-prefixed key.

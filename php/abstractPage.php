@@ -54,6 +54,11 @@ class AbstractPage {
    */
   protected function bundleFile() {
     $version = $this->readVersion();
+    $platform = $this->platform();
+    if ($platform !== null) {
+      // an application of several platforms has one bundle per platform (R-065)
+      $version .= '.'.$platform;
+    }
     foreach (['js/bundle.'.$version.'.js', 'js/bundle.'.$version.'.min.js'] as $bundle) {
       if (file_exists($bundle)) {
         return $bundle;
@@ -61,6 +66,58 @@ class AbstractPage {
     }
     return false;
   } // bundleFile
+
+  /**
+   * The platforms of an application that runs on several of them (R-065):
+   * $appPlatforms of the application's index.php, e.g. ['zx', 'c64', 'cpc'],
+   * the first being the default. An ordinary application does not define it.
+   *
+   * @return array The platform names, empty for an ordinary application.
+   */
+  protected function platforms() {
+    $platforms = $GLOBALS['appPlatforms'] ?? [];
+    return is_array($platforms) ? array_values($platforms) : [];
+  } // platforms
+
+  /**
+   * The name of the cookie an application of several platforms keeps the
+   * chosen platform in: the application prefix + 'Platform' (the prefix,
+   * because a development origin is shared by several applications).
+   *
+   * @return string The cookie name.
+   */
+  protected function platformCookie() {
+    return ($GLOBALS['appPrefix'] ?? '').'Platform';
+  } // platformCookie
+
+  /**
+   * The platform this request runs on, for an application of several
+   * platforms (R-065); null for an ordinary application. The platform is the
+   * player's choice kept in a cookie (it is switched in the application's
+   * menu) and the first of $appPlatforms when there is no valid choice. The
+   * address does not choose the platform — except in a developer build, where
+   * ?devPlatform= overrides the cookie.
+   *
+   * This is the single place that decides the platform; the app shell (entry
+   * point, bundle) and the service worker (cache, assets) both ask it.
+   *
+   * @param string|null $asked A platform named by the caller (the service
+   *        worker gets it in its address, being fetched without cookies).
+   * @return string|null The platform name, or null.
+   */
+  protected function platform($asked = null) {
+    $platforms = $this->platforms();
+    if (count($platforms) === 0) {
+      return null;
+    }
+    if ($asked === null) {
+      $asked = $_COOKIE[$this->platformCookie()] ?? null;
+      if (!empty($GLOBALS['devMode']) && isset($_GET['devPlatform'])) {
+        $asked = $_GET['devPlatform'];
+      }
+    }
+    return in_array($asked, $platforms, true) ? $asked : $platforms[0];
+  } // platform
 
   /**
    * Returns the base directory the application loads its JavaScript modules from

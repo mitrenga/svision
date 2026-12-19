@@ -9,7 +9,11 @@
  */
 
 const CACHE_PREFIX = self.registration.scope;
-const CACHE_NAME = CACHE_PREFIX+'v'+'PHP_VERSION_PLACEHOLDER';
+const CACHE_VERSION = CACHE_PREFIX+'v'+'PHP_VERSION_PLACEHOLDER';
+// an application of several platforms (R-065) has a cache per platform, so
+// that going back to a platform downloads nothing; '' in an ordinary one
+const PLATFORM = 'PHP_PLATFORM_PLACEHOLDER';
+const CACHE_NAME = PLATFORM ? CACHE_VERSION+'.'+PLATFORM : CACHE_VERSION;
 const ASSETS = [/* PHP_ASSETS_PLACEHOLDER */];
 
 /**
@@ -26,15 +30,34 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then((cache) => Promise.allSettled(
-        ASSETS.map((url) => cache.add(new Request(url, { cache: 'reload' }))
+        ASSETS.map((url) => precache(cache, url)
           .catch((error) => console.error('[sw] precache failed:', url, error)))
       ))
   );
 });
 
 /**
+ * Stores one asset in the cache, fetched fresh from the network. The cache of
+ * a platform (R-065) outlives the worker that filled it — the worker is
+ * replaced when the player switches the platform — so an asset already there
+ * is kept: coming back to a platform downloads only what is missing. The
+ * application shell is the exception; it says which platform runs.
+ * @param {Cache} cache - The cache of this worker.
+ * @param {string} url - The asset to store.
+ * @returns {Promise} Settles when the asset is in the cache.
+ */
+function precache(cache, url) {
+  const fresh = () => cache.add(new Request(url, { cache: 'reload' }));
+  if (!PLATFORM || url === './') {
+    return fresh();
+  }
+  return cache.match(url).then((hit) => hit ? undefined : fresh());
+}
+
+/**
  * Activate handler: deletes any previously stored caches that belong to this
- * scope but do not match the current CACHE_NAME. Intentionally no
+ * scope but do not match the current CACHE_NAME (the caches of the other
+ * platforms of the same version stay, see PLATFORM). Intentionally no
  * clients.claim: pages loaded under the previous worker keep it until they
  * navigate/reload, so a session never switches caches mid-flight.
  * @param {ExtendableEvent} event - The service worker activate event.
@@ -44,7 +67,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((names) => Promise.all(
       names
         .filter((name) => name.startsWith(CACHE_PREFIX))
-        .filter((name) => name !== CACHE_NAME)
+        .filter((name) => name !== CACHE_NAME && !(PLATFORM && name.startsWith(CACHE_VERSION+'.')))
         .map((name) => caches.delete(name))
     ))
   );
@@ -67,15 +90,20 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.includes('/data/')) return;
   if (url.search.endsWith('.data') || url.search.endsWith('.db') || url.search.endsWith('.post')) return;
 
+  // an application of several platforms answers from the cache of its
+  // platform only: the shell './' is in every platform's cache and differs
+  const cached = PLATFORM
+    ? (request, options) => caches.open(CACHE_NAME).then((cache) => cache.match(request, options))
+    : (request, options) => caches.match(request, options);
   event.respondWith(
-    caches.match(event.request, { ignoreSearch: true })
-      .then((cached) => cached || fetch(event.request).then((response) => {
+    cached(event.request, { ignoreSearch: true })
+      .then((hit) => hit || fetch(event.request).then((response) => {
         if (response.ok) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
         }
         return response;
       }))
-      .catch(() => event.request.mode === 'navigate' ? caches.match('./') : undefined)
+      .catch(() => event.request.mode === 'navigate' ? cached('./') : undefined)
   );
 });
