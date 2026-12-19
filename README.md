@@ -481,7 +481,8 @@ disassembler over an RT-11 `.SAV` image, octal MACRO-11 listing with RT-11
 programmed requests, inline call arguments and jump tables from hints, and a
 cross-check of every instruction against SIMH), `romdrawref.py` (the reference values of
 `ZXRomDraw` from the real ROM), `fetchroms.py` (machine ROMs for the tracing
-emulators, into a project's `sources/rom/`), `simz80.py` (SkoolKit's Z80 simulator for machines that are not a Spectrum: RAM from address 0 and
+emulators, into a project's `sources/rom/`), `sim6502.py` (a small 6502 simulator for calling routines of an
+original), `simz80.py` (SkoolKit's Z80 simulator for machines that are not a Spectrum: RAM from address 0 and
 the instruction timing of the Amstrad CPC), `cpc/cpcemu.py` (a tracing model of the CPC 464 around it: ROM
 paging, gate array with the 300 Hz interrupt, CRTC, PPI, AY, keyboard and a cassette read pulse by pulse)
 and `fetchsources.py`.
