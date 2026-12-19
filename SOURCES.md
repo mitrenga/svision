@@ -73,6 +73,30 @@ licence over them and credits each font by its original source:
 - **Source:** http://www.zimmers.net/anonftp/pub/cbm/firmware/computers/c64/characters.901225-01.bin
   (md5 `12a4202f5331d45af846af6c58fba946`)
 
+### Amstrad CPC 464 firmware character set (`CPCFonts8x8`)
+
+- **Used in:** `js/platform/canvas2D/cpc/cpcFonts8x8.js` (`fontsData`, the
+  whole 2 KB as hex)
+- **Origin:** the OS ROM of the Amstrad CPC 464 (firmware v1, 1984),
+  `$3800`-`$3FFF`: 256 glyphs 8x8 by character code
+- **Author:** Amstrad Consumer Electronics plc and Locomotive Software Ltd.;
+  the ROM is **not freely licensed** (Amstrad allows its distribution with
+  emulators) — the character set is here for study of the machine, as
+  proposed by R-066 (2026-12-13)
+- **Source:** `cpc464.rom` as fetched by `tools/retro/fetchroms.py cpc`
+  (CRC32 `40852f25`, the MAME set `cpc464`); the 2 KB cut out have CRC32
+  `af806134`
+
+### Amstrad CPC palette (`CPCColor`)
+
+- **Used in:** `js/platform/canvas2D/cpc/cpcColor.js` (three levels a
+  component, the table of hardware and firmware colour numbers)
+- **Origin:** the gate array's 27 colours: blue `n % 3`, red `(n / 3) % 3`,
+  green `n / 9` of the firmware number, levels 00 / 80 / FF as today's
+  emulators show them; the hardware-to-firmware table is the one of the
+  CPC user manual and the firmware guide (Soft 968)
+- **Status:** numbers; `match*` tools compare colour numbers, never the RGB
+
 ### Atari XL/XE OS character sets (`Atari8Fonts8x8`)
 
 - **Used in:** `js/platform/canvas2D/atari8/atari8Fonts8x8.js` (`fontsData`,

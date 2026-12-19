@@ -28,7 +28,7 @@ the way down from a single `index.php` entry point.
 - **A ZX Spectrum flavoured platform** with the authentic palette, fonts and
   helper screens (volume, controls, key remapping, reset, …).
 - **Models of other machines** as platforms: VGA / MS-DOS, Commodore 64,
-  Atari 8-bit, Super Nintendo, a text terminal on a serial line, the XY monitor of the vector arcades and a 3D scene rendered
+  Amstrad CPC, Atari 8-bit, Super Nintendo, a text terminal on a serial line, the XY monitor of the vector arcades and a 3D scene rendered
   through WebGL2 — plus their sound chips (OPL2, POKEY, SID, AY, discrete arcade
   boards) and DOM-free halves that run unchanged under Node.
 
@@ -62,6 +62,7 @@ window listener (a game that needs `preventDefault()` on its own keys) and
 | **canvas2D / adaptive** | stable | Layout that adapts the model grid to the available element size. |
 | **canvas2D / vga** | in progress | VGA / MS-DOS platform (R-029): 256-colour palette, mode 13h video RAM, 80×25 text mode, DOS boot model, the 8×16 Uni-VGA font set, `VGAControls` (the control tables of the era's games built from one action list) and `VGALayout` — the 4:3 monitor with a 1.2 pixel aspect. `VGALayout`, `C64Layout`, `Atari8Layout`, `SNESLayout` and `TerminalLayout` all extend `AspectLayout` (`canvas2D/aspectLayout.js`): a whole horizontal ratio from 2x up and a fractional one between 1x and 2x (`fitRatio()`, which `TerminalLayout` overrides to whole numbers only), the rows stretched by `pixelAspect`. |
 | **canvas2D / c64** | in progress | Commodore 64 platform (R-038): 40×25 text mode with screen codes and the character ROM, colour RAM plus one background register, a recolourable border, hardware sprites (hires/multicolour/expanded) on `SpriteEntity`, power-on/LOAD boot model. |
+| **canvas2D / cpc** | in progress | Amstrad CPC platform (R-066, the CPC 464 is the reference): `CPCVideoRAM` (no DOM) — 16 KB of video memory addressed as the CRTC and the gate array do (the raster lines of a character row `$800` apart, the start from R12/R13), the three modes with the shuffled bits of a pixel, 16 pens and a border out of the 27 colours of `CPCColor` (firmware and hardware numbers), `paint32` into 640×200, text written the way `TXT OUTPUT` does in 20/40/80 columns — shown by `CPCVideoRAMEntity` on a 320×200 desktop; `CPCFonts8x8` (the firmware's character set), the power-on / `run"` boot model `CPCBootModel`, the dialog wrappers. Sound is the library's `AY` clocked at 1 MHz. |
 | **canvas2D / atari8** | in progress | Atari 8-bit platform (400/800/XL/XE, R-039): ANTIC display list over 64 KB of memory, GTIA colour registers with a computed PAL palette, text mode 2 and tile mode 4, players and missiles, the OS character sets, power-on/READY boot model. |
 | **canvas2D / snes** | in progress | Super Nintendo platform (R-050): the PPU over its own VRAM, CGRAM and OAM (`SNESPPU`, no DOM, `paint32` line by line) in mode 1 with the sprites' limits per line (32 / 34, STAT77) and the master brightness changed inside the frame as data (`setLineWrites`), `SNESColor` (BGR555 and brightness converted as MesenCE does), `SNESTiles` (planar 2/4/8 bpp), `SNESPPUEntity`, `SNESPlatform` 256×224 in a black surround, `SNESLayout` (`AspectLayout`, 8:7), `SNESJoypad`; no boot model (the console has no BIOS). What the first game does not use — HDMA, windows, colour math, mode 7 — is counted, not drawn. Demo: `svision-tutorial/demos/demo/snes`, check: `tools/checksnes.mjs`; measured against the emulator by `super-r-type/tools/matchscreen.mjs`. |
 | **canvas2D / terminal** | in progress | Text terminal on a serial line (R-061): the game sends bytes and the terminal's firmware draws them. `TerminalFont` (glyph data, glyph and cell size from the application; also a library font for `TextEntity` and dialogs; `fromGlyphSource()` builds one from `VGAFonts8x16`), `TerminalCharset` (byte + shift, e.g. SO/SI, -> glyph, and Unicode <-> bytes), `TerminalScreen` (grid of glyphs, cursor, optional status line, no DOM, `snapshot()` and `paint32`), `TerminalVT52` (the firmware as a state machine with the application's profile of sequences; what the profile lacks is counted, not drawn; BEL is the `onBell` event, the platform has no sound), `TerminalLine` (the speed of the line, optional), `TerminalScreenEntity`, `TerminalPlatform` and `TerminalLayout` (`AspectLayout`), `TerminalKeyboard` (keys -> bytes for the host). Columns, rows, font and charset all come from the application; first consumer `tetris` (15IE-00-013). Demo: `svision-tutorial/demos/demo/terminal` (the 15IE-00-013 of `tetris`). Check: `tools/checkterminal.mjs`. |
@@ -119,10 +120,11 @@ window listener (a game that needs `preventDefault()` on its own keys) and
 - **`TextEntity`** and **`SlidingTextEntity`** (scrolling text).
 - **`AbstractFonts`** plus built-in bitmap fonts: `Fonts3x3`, `Fonts5x5`, `Fonts4x6`,
   the ZX `ZXFonts8x8`, `VGAFonts8x16`, `C64Fonts8x8` (the character ROM
-  901225-01, two sets of 256 glyphs by screen code) and `Atari8Fonts8x8`
+  901225-01, two sets of 256 glyphs by screen code), `CPCFonts8x8` (the 256
+  glyphs of the CPC 464 firmware by character code) and `Atari8Fonts8x8`
   (the XL OS ROM's standard and international sets by internal code).
 - A font handed to a text memory — `VGATextRAM` (`glyphBytes(codePoint)`),
-  `C64TextRAM` (`glyphBytes(code, set)`) — must provide `glyphBytes()`: the
+  `C64TextRAM` (`glyphBytes(code, set)`), `CPCVideoRAM.print()` (`glyphBytes(code)`) — must provide `glyphBytes()`: the
   raw row bytes of a glyph, the way a character generator reads its ROM;
   `ZXFonts8x8.glyphBytes(char)` feeds `ZXVideoRAM.pokeCell()` the same way.
   `Atari8Screen` takes a whole 1 KB set instead (`Atari8Fonts8x8.setBytes()`),
@@ -460,7 +462,7 @@ A bash completion script is provided in `tools/svtool-completion.bash`.
 
 Next to `svtool` the `tools/` directory holds the Node self-checks of the
 DOM-free halves of the platforms: `tools/checkvector.mjs`,
-`checkscene.mjs`, `checkzx.mjs`, `checkvga.mjs`, `checkc64.mjs`,
+`checkscene.mjs`, `checkzx.mjs`, `checkvga.mjs`, `checkc64.mjs`, `checkcpc.mjs`,
 `checkatari8.mjs`, `checksnes.mjs`, `checkterminal.mjs` and `checkaudio.mjs`. Usage is `node tools/checkX.mjs [-v]`;
 every check is one line (what was expected, what came out), the report has
 the shape of the `match*` tools — the number of checks and the number of
@@ -479,7 +481,10 @@ disassembler over an RT-11 `.SAV` image, octal MACRO-11 listing with RT-11
 programmed requests, inline call arguments and jump tables from hints, and a
 cross-check of every instruction against SIMH), `romdrawref.py` (the reference values of
 `ZXRomDraw` from the real ROM), `fetchroms.py` (machine ROMs for the tracing
-emulators, into a project's `sources/rom/`) and `fetchsources.py`.
+emulators, into a project's `sources/rom/`), `simz80.py` (SkoolKit's Z80 simulator for machines that are not a Spectrum: RAM from address 0 and
+the instruction timing of the Amstrad CPC), `cpc/cpcemu.py` (a tracing model of the CPC 464 around it: ROM
+paging, gate array with the 300 Hz interrupt, CRTC, PPI, AY, keyboard and a cassette read pulse by pulse)
+and `fetchsources.py`.
 What those tools need but the library does not carry — whole machine ROMs,
 SkoolKit — lives in `sources/`, which is out of git (R-041);
 `tools/retro/fetchsources.py` fills it in a fresh clone.

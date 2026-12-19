@@ -72,6 +72,21 @@ MACHINES = {
         ],
         'vice': None,
     },
+    'cpc': {
+        'emulator': 'MAME cpc464 (apt, the package has no ROMs); the Z80 simulator of the project',
+        'rights': ('Amstrad Consumer Electronics plc and Locomotive Software. Amstrad '
+                   'allows the ROMs to be distributed with emulators as long as the '
+                   'copyright messages stay; NOT freely licensed otherwise — for study '
+                   'of the machine (R-041).'),
+        'files': [
+            {'name': 'cpc464.rom', 'size': 32768, 'crc32': '40852f25',
+             'urls': ['https://raw.githubusercontent.com/ColinPitrat/caprice32/master/rom/cpc464.rom'],
+             'note': ('CPC 464, English: the OS (firmware v1, $0000-$3FFF, with the 8x8 '
+                      'character set) followed by Locomotive BASIC 1.0 ($C000-$FFFF); the '
+                      'crc32 is that of the MAME set cpc464')},
+        ],
+        'vice': None,
+    },
 }
 
 
