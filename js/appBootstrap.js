@@ -49,6 +49,28 @@ export function bootstrapApp(app, options = {}) {
     window.addEventListener(type, handler, type.startsWith('touch') ? nonPassive : undefined);
   }
 
+  // window 'blur' is not reliable for a page leaving the screen: Safari on iOS
+  // does not fire it for a browser tab when the user presses HOME, switches
+  // the app or the tab (it does for an installed PWA). The page visibility
+  // events cover those cases; the blurWindow flag keeps the model from getting
+  // the event twice where both arrive.
+  const blurHandler = custom.blur || defaults.blur;
+  const focusHandler = custom.focus || defaults.focus;
+  const pageHidden = (event) => {
+    if (!manager.blurWindow) {
+      blurHandler(event);
+    }
+  };
+  document.addEventListener('visibilitychange', (event) => {
+    if (document.hidden) {
+      pageHidden(event);
+    } else {
+      focusHandler(event);
+    }
+  });
+  window.addEventListener('pagehide', pageHidden);
+  window.addEventListener('pageshow', focusHandler);
+
   if (navigator.getGamepads) {
     app.controls.gamepads.supported = true;
   }
