@@ -114,10 +114,15 @@ export class SettingsEntity extends AbstractEntity {
     m.buttonY = this.height-2-m.buttonHeight;
     m.devicesWidth = Math.max.apply(null, this.devices.map((d) => DialogTheme.textWidth(label, d.label)))+4;
     m.valuesWidth = DialogTheme.textWidth(label, 'MMMMM')+4;
-    m.menuX = gap;
+    // the margin left of the device list and right of the values: the
+    // theme's `settingsMargin`, or the column gap when it is not set — a
+    // panel that is not in a window (a screen of its own) has none
+    var margin = (this.theme.settingsMargin === false || this.theme.settingsMargin === undefined) ? gap : this.theme.settingsMargin;
+    m.margin = margin;
+    m.menuX = margin;
     m.separatorX = m.menuX+m.devicesWidth+gap;
     m.keysX = m.separatorX+1+gap;
-    m.rightX = this.width-gap;
+    m.rightX = this.width-margin;
     m.valuesX = m.rightX-m.valuesWidth;
     m.labelsWidth = m.valuesX-gap-m.keysX;
     m.centerX = Math.floor((m.keysX+m.rightX)/2);
@@ -216,7 +221,7 @@ export class SettingsEntity extends AbstractEntity {
     this.addEntity(new AbstractEntity(this, m.separatorX, m.top-3, 1, m.buttonY-3-(m.top-3), false, this.theme.separatorColor));
 
     // the bottom row from the right: CLOSE, then CHANGE of every group, then IGNORE / DISABLE
-    var close = this.bottomButton('CLOSE', {id: 'closeSettings'}, ['Escape', 'GamepadExit'], this.theme.closeButtonColor, '', this.width-2);
+    var close = this.bottomButton('CLOSE', {id: 'closeSettings'}, ['Escape', 'GamepadExit'], this.theme.closeButtonColor, '', this.width-Math.min(2, m.margin));
     var changeRight = close.x-2;
 
     // keyboard

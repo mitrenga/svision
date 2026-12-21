@@ -27,6 +27,7 @@
  * - `selectionHoverColor`, `selectionClickColor` — the selected row of a list under the mouse (the gamepad list)
  * - `hoverColor`, `clickColor` — the rows of a list under the mouse
  * - `separatorColor` — the line between the list and the options
+ * - `settingsMargin` — the margin of the settings panel left of the device list and right of the values, in pixels; false is the label font's height (the column gap). 0 for a panel that is a screen of its own, not in a window
  * - `iconColor` — the device pictograms
  * - `touchIconColor`, `touchIconBkColor` — the stick and button pictograms on the touchscreen's picture (false: `iconColor` / transparent)
  * - `iconScaleX`, `iconScaleY` — how many pixels wide and tall one pixel of every pictogram is (1); for a screen whose pixel is not square, see SpriteEntity#setScale
@@ -98,6 +99,7 @@ const DIALOG_THEME_DEFAULTS = {
   hoverColor: '#d0d0d0ff',
   clickColor: '#a0a0a0ff',
   separatorColor: '#000000ff',
+  settingsMargin: false,
   iconColor: '#404040ff',
   touchIconColor: false,
   touchIconBkColor: false,
