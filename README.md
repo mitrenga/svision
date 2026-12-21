@@ -86,7 +86,7 @@ window listener (a game that needs `preventDefault()` on its own keys) and
   shapes**: it owns an `ImageData` in its own logical resolution, the game
   fills it in `paintRaster(data)` and calls `invalidate()` when it changes,
   and the entity blits it scaled by the layout ratio. It is the base of
-  `SpriteEntity`, `TextEntity` and `SlidingTextEntity`.
+  `SpriteEntity`, `TextEntity`, `SlidingTextEntity` and `ScrollTextEntity`.
 - **`SpriteEntity`** — draws a sprite with frames/directions, mono (`penChar`)
   or palette-based colours, with caching; `setTints()` lights parts of it in
   another colour for one frame. `repeatX` / `repeatY` tile it, `setScale(x, y)`
@@ -118,6 +118,10 @@ window listener (a game that needs `preventDefault()` on its own keys) and
 
 ### Text & fonts
 - **`TextEntity`** and **`SlidingTextEntity`** (scrolling text).
+- **`ScrollTextEntity`** — a text that runs through its window once, from the
+  right edge out at the left, at a constant speed: the strip is painted once
+  and a draw only copies it to its place, by the points of the device (the
+  running text of a game's panel).
 - **`AbstractFonts`** plus built-in bitmap fonts: `Fonts3x3`, `Fonts5x5`, `Fonts4x6`,
   the ZX `ZXFonts8x8`, `VGAFonts8x16`, `C64Fonts8x8` (the character ROM
   901225-01, two sets of 256 glyphs by screen code), `CPCFonts8x8` (the 256
