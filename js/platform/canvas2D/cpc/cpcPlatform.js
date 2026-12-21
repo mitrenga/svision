@@ -64,9 +64,13 @@ export class CPCPlatform extends Canvas2DPlatform {
 
   /**
    * Initialises the canvas element and gives the buttons their hover and
-   * click colours: a button lights up in bright white, and a bright white
-   * one in white (the machine's grey), so every colour of the palette has
-   * a visible hover.
+   * click colours, the way the Spectrum platform has them: a button lights
+   * up in the bright variant of its own colour — every component at the
+   * middle level goes to the full one (green to bright green, white to
+   * bright white) — and a colour with no middle level dims the other way
+   * (bright green to green). Black, which has neither, turns dark grey. So
+   * every colour of the palette has a visible hover, and a bright white
+   * text stays readable on it.
    * @param {Object} app - The application instance.
    * @param {string} parentElementID - The id of the parent DOM element to host the canvas.
    */
@@ -74,12 +78,17 @@ export class CPCPlatform extends Canvas2DPlatform {
     super.initCanvasElement(app, parentElementID);
 
     app.stack.ButtonEntity = {clickColor: {}, hoverColor: {}};
-    CPCColor.colorsNames.forEach((name) => {
+    CPCColor.colorsNames.forEach((name, i) => {
       var color = CPCColor[name];
+      // the three levels of blue, red and green of the firmware number
+      var levels = [i%3, Math.floor(i/3)%3, Math.floor(i/9)];
+      var from = levels.includes(1) ? 1 : 2;
+      var hover = levels.reduce((sum, level, at) => sum+(level == from ? 3-from : level)*[1, 3, 9][at], 0);
       app.stack.ButtonEntity.clickColor[color] = CPCColor.white;
-      app.stack.ButtonEntity.hoverColor[color] = CPCColor.brightWhite;
+      app.stack.ButtonEntity.hoverColor[color] = CPCColor[CPCColor.colorsNames[hover]];
     });
-    app.stack.ButtonEntity.hoverColor[CPCColor.brightWhite] = CPCColor.white;
+    // black has no level to move
+    app.stack.ButtonEntity.hoverColor[CPCColor.black] = '#3d3d3dff';
   } // initCanvasElement
 
   /**
